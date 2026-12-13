@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#101316" />
+    <title>镜像叠影</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family:
+          Inter, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: #101316;
+        color: #f5f7f8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        min-height: 100%;
+        margin: 0;
+        background: #101316;
+      }
+
+      body {
+        min-height: 100svh;
+        overflow: hidden;
+      }
+
+      button {
+        font: inherit;
+      }
+
+      .app {
+        position: relative;
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        width: 100%;
+        height: 100svh;
+        isolation: isolate;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 50% 35%, rgba(93, 113, 124, 0.22), transparent 55%),
+          #101316;
+      }
+
+      .viewer {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        background: #0a0c0d;
+      }
+
+      .viewer::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        box-shadow: inset 0 -80px 100px -80px rgba(0, 0, 0, 0.78);
+      }
+
+      .camera-layer {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        background: #0a0c0d;
+        transition: opacity 180ms ease;
+      }
+
+      .camera-layer--normal {
+        z-index: 1;
+      }
+
+      .camera-layer--mirror {
+        z-index: 2;
+        transform: scaleX(-1);
+      }
+
+      .viewer[data-mode="normal"] .camera-layer--normal {
+        opacity: 1;
+      }
+
+      .viewer[data-mode="normal"] .camera-layer--mirror {
+        opacity: 0;
+      }
+
+      .viewer[data-mode="mirror"] .camera-layer--normal {
+        opacity: 0;
+      }
+
+      .viewer[data-mode="mirror"] .camera-layer--mirror {
+        opacity: 1;
+      }
+
+      .viewer[data-mode="blend"] .camera-layer--normal,
+      .viewer[data-mode="blend"] .camera-layer--mirror {
+        opacity: 1;
+      }
+
+      .viewer[data-mode="blend"] .camera-layer--mirror {
+        opacity: 0.5;
+      }
+
+      .brand {
+        position: absolute;
+        top: max(22px, env(safe-area-inset-top));
+        left: max(22px, env(safe-area-inset-left));
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 650;
+        letter-spacing: 0.12em;
+        text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
+      }
+
+      .brand::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #ff755e;
+        box-shadow: 0 0 0 5px rgba(255, 117, 94, 0.16);
+      }
+
+      .mode-badge {
+        position: absolute;
+        top: max(20px, env(safe-area-inset-top));
+        right: max(20px, env(safe-area-inset-right));
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 34px;
+        padding: 7px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 999px;
+        background: rgba(11, 14, 16, 0.42);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+      }
+
+      .mode-badge__icon {
+        width: 16px;
+        height: 16px;
+        color: #a8d7ce;
+      }
+
+      .empty-state {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        padding: 32px;
+        text-align: center;
+        background:
+          radial-gradient(circle at center, rgba(118, 151, 157, 0.16), transparent 35%),
+          #0c0f11;
+        transition: opacity 200ms ease;
+      }
+
+      .empty-state[hidden] {
+        display: none;
+      }
+
+      .empty-state__mark {
+        display: grid;
+        place-items: center;
+        width: 76px;
+        height: 76px;
+        margin-bottom: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.055);
+        color: #a8d7ce;
+      }
+
+      .empty-state__mark svg {
+        width: 34px;
+        height: 34px;
+      }
+
+      .empty-state h2 {
+        margin: 0 0 10px;
+        font-size: clamp(22px, 4vw, 30px);
+        letter-spacing: -0.03em;
+      }
+
+      .empty-state p {
+        max-width: 440px;
+        margin: 0;
+        color: #9fa9ad;
+        font-size: 14px;
+        line-height: 1.7;
+      }
+
+      .retry-button {
+        margin-top: 24px;
+        padding: 11px 18px;
+        border: 0;
+        border-radius: 999px;
+        background: #eef4f2;
+        color: #17211f;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .retry-button:hover {
+        background: #fff;
+      }
+
+      .controls {
+        position: relative;
+        z-index: 10;
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        padding: 20px 20px max(22px, env(safe-area-inset-bottom));
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        background: rgba(16, 19, 22, 0.96);
+      }
+
+      .mode-button {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 68px;
+        height: 68px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: #a8d7ce;
+        color: #14201e;
+        box-shadow:
+          0 0 0 7px rgba(168, 215, 206, 0.1),
+          0 16px 36px rgba(0, 0, 0, 0.34);
+        cursor: pointer;
+        transition:
+          transform 150ms ease,
+          background 150ms ease,
+          box-shadow 150ms ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .mode-button:hover {
+        background: #bee6de;
+        transform: translateY(-2px);
+      }
+
+      .mode-button:active {
+        transform: scale(0.94);
+      }
+
+      .mode-button:focus-visible,
+      .retry-button:focus-visible {
+        outline: 3px solid #ffffff;
+        outline-offset: 4px;
+      }
+
+      .mode-button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+        transform: none;
+      }
+
+      .mode-button svg {
+        width: 29px;
+        height: 29px;
+      }
+
+      .control-label {
+        margin: 0;
+        color: #aab1b4;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+      }
+
+      .control-label strong {
+        color: #f5f7f8;
+        font-weight: 650;
+      }
+
+      @media (min-width: 760px) {
+        body {
+          padding: 24px;
+          background: #080a0c;
+        }
+
+        .app {
+          max-width: 1100px;
+          height: calc(100svh - 48px);
+          margin: 0 auto;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 28px;
+          box-shadow: 0 34px 90px rgba(0, 0, 0, 0.46);
+        }
+
+        .viewer {
+          border-radius: 27px 27px 0 0;
+        }
+
+        .controls {
+          padding-top: 18px;
+          padding-bottom: 20px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <section class="viewer" id="viewer" data-mode="normal" aria-label="摄像头实时画面">
+        <video class="camera-layer camera-layer--normal" id="normalVideo" autoplay muted playsinline></video>
+        <video class="camera-layer camera-layer--mirror" id="mirrorVideo" autoplay muted playsinline aria-hidden="true"></video>
+
+        <p class="brand">镜像叠影</p>
+        <div class="mode-badge" aria-live="polite">
+          <svg class="mode-badge__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 5v14M20 5v14M9 8l-3 4 3 4M15 8l3 4-3 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span id="modeBadge">正常画面</span>
+        </div>
+
+        <div class="empty-state" id="emptyState">
+          <div class="empty-state__mark">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M14.5 7H5.8A2.8 2.8 0 0 0 3 9.8v4.4A2.8 2.8 0 0 0 5.8 17h8.7a2.5 2.5 0 0 0 2.5-2.5v-5A2.5 2.5 0 0 0 14.5 7Z" stroke="currentColor" stroke-width="1.7" />
+              <path d="m17 10 3.1-1.8a.6.6 0 0 1 .9.52v6.56a.6.6 0 0 1-.9.52L17 14" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <h2 id="statusTitle">正在连接摄像头</h2>
+          <p id="statusMessage">请在浏览器提示中允许使用摄像头。</p>
+          <button class="retry-button" id="retryButton" type="button" hidden>重新尝试</button>
+        </div>
+      </section>
+
+      <footer class="controls">
+        <button class="mode-button" id="modeButton" type="button" aria-label="切换画面模式" disabled>
+          <svg id="modeIcon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 5v14M20 5v14M9 8l-3 4 3 4M15 8l3 4-3 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <p class="control-label">当前：<strong id="modeLabel">正常画面</strong> · 点按切换</p>
+      </footer>
+    </main>
+
+    <script>
+      const modes = [
+        { key: "normal", label: "正常画面" },
+        { key: "mirror", label: "镜像画面" },
+        { key: "blend", label: "50% 镜像叠加" },
+      ];
+
+      const viewer = document.querySelector("#viewer");
+      const normalVideo = document.querySelector("#normalVideo");
+      const mirrorVideo = document.querySelector("#mirrorVideo");
+      const modeButton = document.querySelector("#modeButton");
+      const modeLabel = document.querySelector("#modeLabel");
+      const modeBadge = document.querySelector("#modeBadge");
+      const emptyState = document.querySelector("#emptyState");
+      const statusTitle = document.querySelector("#statusTitle");
+      const statusMessage = document.querySelector("#statusMessage");
+      const retryButton = document.querySelector("#retryButton");
+
+      let modeIndex = 0;
+      let activeStream = null;
+
+      function setMode(index) {
+        modeIndex = index;
+        const mode = modes[modeIndex];
+        viewer.dataset.mode = mode.key;
+        modeLabel.textContent = mode.label;
+        modeBadge.textContent = mode.label;
+
+        const nextMode = modes[(modeIndex + 1) % modes.length];
+        modeButton.setAttribute("aria-label", `当前为${mode.label}，点按切换到${nextMode.label}`);
+      }
+
+      function showCameraError(error) {
+        let title = "无法使用摄像头";
+        let message = "请检查摄像头是否已连接，然后重新尝试。";
+
+        if (!window.isSecureContext) {
+          title = "需要安全连接";
+          message = "请通过 HTTPS 或 localhost 打开此网页，浏览器才允许访问摄像头。";
+        } else if (error?.name === "NotAllowedError") {
+          title = "摄像头权限未开启";
+          message = "请在浏览器的网站设置中允许摄像头权限，然后重新尝试。";
+        } else if (error?.name === "NotFoundError") {
+          title = "未找到摄像头";
+          message = "当前设备没有可用的摄像头，请连接摄像头后重试。";
+        } else if (error?.name === "NotReadableError") {
+          title = "摄像头正被占用";
+          message = "请关闭其他正在使用摄像头的应用，再重新尝试。";
+        }
+
+        statusTitle.textContent = title;
+        statusMessage.textContent = message;
+        retryButton.hidden = false;
+        emptyState.hidden = false;
+        modeButton.disabled = true;
+      }
+
+      async function startCamera() {
+        retryButton.hidden = true;
+        emptyState.hidden = false;
+        statusTitle.textContent = "正在连接摄像头";
+        statusMessage.textContent = "请在浏览器提示中允许使用摄像头。";
+
+        if (!navigator.mediaDevices?.getUserMedia) {
+          showCameraError(new Error("Camera API unavailable"));
+          return;
+        }
+
+        try {
+          if (activeStream) {
+            activeStream.getTracks().forEach((track) => track.stop());
+          }
+
+          activeStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: "user",
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+            },
+            audio: false,
+          });
+
+          normalVideo.srcObject = activeStream;
+          mirrorVideo.srcObject = activeStream;
+          await Promise.all([normalVideo.play(), mirrorVideo.play()]);
+
+          emptyState.hidden = true;
+          modeButton.disabled = false;
+        } catch (error) {
+          showCameraError(error);
+        }
+      }
+
+      modeButton.addEventListener("click", () => {
+        setMode((modeIndex + 1) % modes.length);
+      });
+
+      retryButton.addEventListener("click", startCamera);
+
+      window.addEventListener("pagehide", () => {
+        activeStream?.getTracks().forEach((track) => track.stop());
+      });
+
+      setMode(0);
+      startCamera();
+    </script>
+  </body>
+</html>
